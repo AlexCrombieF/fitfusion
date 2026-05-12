@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "FitFusion",
+    "slug": "fitfusion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#080810"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fitfusion.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "FitFusion uses your camera for virtual try-on and AR clothing overlay.",
+        "NSPhotoLibraryUsageDescription": "FitFusion accesses your photos to import clothing items and profile photos.",
+        "NSPhotoLibraryAddUsageDescription": "FitFusion saves your outfit renders to your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#080810"
+      },
+      "package": "com.fitfusion.app",
+      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE"]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-camera",
+      ["expo-image-picker", {
+        "photosPermission": "FitFusion accesses your photos to add clothing to your wardrobe."
+      }]
+    ],
+    "scheme": "fitfusion",
+    "extra": {
+      "eas": { "projectId": "your-eas-project-id" },
+      "apiUrl": "http://localhost:8000"
+    }
+  }
+}

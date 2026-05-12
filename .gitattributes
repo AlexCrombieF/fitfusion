@@ -1,0 +1,16 @@
+# Normalize line endings to LF on commit, checkout as-is on Windows
+* text=auto eol=lf
+
+# Binary files — no line-ending conversion
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pth binary
+*.bin binary
+*.safetensors binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
