@@ -7,12 +7,13 @@ import { cn } from "@/lib/utils";
 type Variant = "gold" | "ghost" | "violet" | "danger" | "card";
 type Size = "sm" | "md" | "lg";
 
-interface ButtonProps extends Omit<HTMLMotionProps<"button">, "ref"> {
+interface ButtonProps extends Omit<HTMLMotionProps<"button">, "ref" | "children"> {
   variant?: Variant;
   size?: Size;
   loading?: boolean;
   icon?: React.ReactNode;
   iconRight?: React.ReactNode;
+  children?: React.ReactNode;
 }
 
 const variantClasses: Record<Variant, string> = {

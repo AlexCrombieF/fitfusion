@@ -1,8 +1,20 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { SessionProvider } from "next-auth/react";
+
+function ThemeSync() {
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("ff-ui") || "{}");
+      if (stored?.state?.theme === "light") {
+        document.documentElement.classList.add("light");
+      }
+    } catch { /* ignore */ }
+  }, []);
+  return null;
+}
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -16,7 +28,10 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <SessionProvider>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeSync />
+        {children}
+      </QueryClientProvider>
     </SessionProvider>
   );
 }

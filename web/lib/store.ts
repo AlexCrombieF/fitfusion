@@ -123,7 +123,12 @@ export const useUIStore = create<UIState>()(
       sidebarOpen: true,
       theme: "dark",
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
-      setTheme: (theme) => set({ theme }),
+      setTheme: (theme) => {
+        set({ theme });
+        if (typeof document !== "undefined") {
+          document.documentElement.classList.toggle("light", theme === "light");
+        }
+      },
     }),
     { name: "ff-ui" }
   )

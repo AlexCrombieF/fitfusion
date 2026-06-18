@@ -5,19 +5,27 @@ import Providers from "@/components/Providers";
 
 export const metadata: Metadata = {
   title: { default: "FitFusion — AI Virtual Try-On", template: "%s | FitFusion" },
-  description: "The most advanced AI-powered virtual try-on platform. Try clothes before you buy — photorealistic renders, outfit AI, and your personal style assistant.",
-  keywords: ["virtual try-on", "AI fashion", "outfit builder", "wardrobe", "style AI"],
+  description: "Virtually try on any outfit. Build your digital wardrobe. See yourself in any look before you buy or wear it.",
+  keywords: ["virtual try-on", "AI fashion", "outfit builder", "wardrobe", "style AI", "fashion app"],
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: "FitFusion",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     title: "FitFusion — AI Virtual Try-On",
-    description: "Try clothes on yourself using AI — photorealistic renders in seconds.",
+    description: "Virtually try on any outfit. Your wardrobe, elevated.",
     type: "website",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#080810",
+  themeColor: "#7C3AED",
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -27,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           {children}
           <Toaster
-            position="top-right"
+            position="top-center"
             toastOptions={{
               style: {
                 background: "#1E1E30",

@@ -1,0 +1,39 @@
+{
+  "name": "FitFusion",
+  "short_name": "FitFusion",
+  "description": "AI virtual try-on & wardrobe intelligence",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07060F",
+  "theme_color": "#7C3AED",
+  "orientation": "portrait-primary",
+  "categories": ["lifestyle", "shopping"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Try On",
+      "short_name": "Try On",
+      "url": "/try-on",
+      "description": "Open the AR camera try-on"
+    },
+    {
+      "name": "My Wardrobe",
+      "short_name": "Wardrobe",
+      "url": "/wardrobe",
+      "description": "Browse your digital wardrobe"
+    }
+  ]
+}

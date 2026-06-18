@@ -1,162 +1,262 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Heart, Download, Share2, Trash2, Grid2X2, LayoutList, Filter, Sparkles } from "lucide-react";
+import { Heart, Download, Share2, Trash2, Grid2X2, LayoutList, Plus, Sparkles, Copy, Lock, Globe } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { CreateLookModal } from "@/components/looks/CreateLookModal";
 import toast from "react-hot-toast";
 
-const SAVED_LOOKS = [
-  { id: "1", title: "Summer Linen Set", date: "2026-05-10", likes: 142, items: ["White Shirt", "Beige Chinos", "Air Force 1"], tags: ["Casual", "Summer"], image: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=600&q=80" },
-  { id: "2", title: "Night Out Noir", date: "2026-05-08", likes: 89, items: ["Black Turtleneck", "Dark Jeans", "Chelsea Boots"], tags: ["Evening", "Minimal"], image: "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=600&q=80" },
-  { id: "3", title: "Editorial Grey", date: "2026-05-05", likes: 203, items: ["Grey Hoodie", "Wide Trousers", "Sneakers"], tags: ["Street", "Editorial"], image: "https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=600&q=80" },
-  { id: "4", title: "Coastal Escape", date: "2026-05-03", likes: 67, items: ["Linen Shirt", "Shorts", "Sandals"], tags: ["Vacation", "Relaxed"], image: "https://images.unsplash.com/photo-1550614000-4895a10e1bfd?w=600&q=80" },
-  { id: "5", title: "Business Forward", date: "2026-04-28", likes: 178, items: ["Blazer", "Oxford Shirt", "Trousers"], tags: ["Formal", "Work"], image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&q=80" },
-  { id: "6", title: "Weekend Layers", date: "2026-04-25", likes: 95, items: ["Denim Jacket", "Crewneck", "Joggers"], tags: ["Casual", "Layering"], image: "https://images.unsplash.com/photo-1496747611176-843222e1e57c?w=600&q=80" },
-];
+type Look = {
+  id: string;
+  title: string;
+  image_url: string | null;
+  tags: string[];
+  item_ids: string[];
+  is_public: boolean;
+  likes: number;
+  created_at: string;
+};
+
+type WardrobeItem = {
+  id: string;
+  name: string;
+  category: string;
+  emoji: string;
+  color: string;
+};
+
+const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
+const fadeUp = {
+  hidden: { opacity: 0, scale: 0.96, y: 10 },
+  show: { opacity: 1, scale: 1, y: 0, transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } },
+};
 
 export default function SavedLooksPage() {
-  const [looks, setLooks] = useState(SAVED_LOOKS);
+  const [looks, setLooks] = useState<Look[]>([]);
+  const [wardrobeItems, setWardrobeItems] = useState<WardrobeItem[]>([]);
+  const [userId, setUserId] = useState("");
+  const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [activeFilter, setActiveFilter] = useState("All");
+  const [showCreate, setShowCreate] = useState(false);
 
-  const tags = ["All", ...Array.from(new Set(looks.flatMap((l) => l.tags)))];
+  const loadData = async () => {
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    setUserId(user.id);
 
-  const filtered = activeFilter === "All" ? looks : looks.filter((l) => l.tags.includes(activeFilter));
+    const [looksRes, wardrobeRes] = await Promise.all([
+      supabase.from("saved_looks").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("wardrobe_items").select("id, name, category, emoji, color").eq("user_id", user.id),
+    ]);
 
-  const deleteLook = (id: string) => {
-    setLooks((p) => p.filter((l) => l.id !== id));
+    setLooks((looksRes.data as Look[]) ?? []);
+    setWardrobeItems((wardrobeRes.data as WardrobeItem[]) ?? []);
+    setLoading(false);
+  };
+
+  useEffect(() => { loadData(); }, []);
+
+  const allTags = ["All", ...Array.from(new Set(looks.flatMap(l => l.tags)))];
+  const filtered = activeFilter === "All" ? looks : looks.filter(l => l.tags.includes(activeFilter));
+
+  const deleteLook = async (id: string) => {
+    const supabase = createClient();
+    await supabase.from("saved_looks").delete().eq("id", id);
+    setLooks(p => p.filter(l => l.id !== id));
     toast.success("Look removed");
+  };
+
+  const togglePublic = async (look: Look) => {
+    const supabase = createClient();
+    await supabase.from("saved_looks").update({ is_public: !look.is_public } as never).eq("id", look.id);
+    setLooks(p => p.map(l => l.id === look.id ? { ...l, is_public: !l.is_public } : l));
+    toast.success(look.is_public ? "Set to private" : "Now public");
   };
 
   return (
     <div className="min-h-screen bg-void">
       {/* Header */}
-      <div className="sticky top-0 z-30 border-b border-border px-6 py-4"
-        style={{ background: "rgba(8,8,16,0.9)", backdropFilter: "blur(20px)" }}>
+      <div className="sticky top-0 z-30 border-b border-border px-5 py-4"
+        style={{ background: "rgba(7,6,15,0.92)", backdropFilter: "blur(24px)" }}>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h1 className="font-display text-2xl font-bold text-text-primary">Saved Looks</h1>
-            <p className="text-xs text-text-muted">{filtered.length} outfits saved</p>
+            <h1 className="font-display text-xl font-bold text-text-primary tracking-tight">My Looks</h1>
+            <p className="text-[11px] text-text-muted">{filtered.length} outfit{filtered.length !== 1 ? "s" : ""} saved</p>
           </div>
-          <button
-            onClick={() => setViewMode(v => v === "grid" ? "list" : "grid")}
-            className="p-2 rounded-xl border border-border text-text-muted hover:text-text-secondary transition-all"
-          >
-            {viewMode === "grid" ? <LayoutList size={16} /> : <Grid2X2 size={16} />}
-          </button>
-        </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar">
-          {tags.map((tag) => (
+          <div className="flex items-center gap-2">
             <button
-              key={tag}
-              onClick={() => setActiveFilter(tag)}
-              className={cn(
-                "flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-all",
-                activeFilter === tag
-                  ? "bg-gold text-void"
-                  : "border border-border text-text-muted hover:border-border-strong hover:text-text-secondary"
-              )}
+              onClick={() => setViewMode(v => v === "grid" ? "list" : "grid")}
+              className="p-2 rounded-lg border border-border text-text-muted hover:text-text-secondary transition-all"
             >
-              {tag}
+              {viewMode === "grid" ? <LayoutList size={14} /> : <Grid2X2 size={14} />}
             </button>
-          ))}
+            <button onClick={() => setShowCreate(true)} className="btn-gold gap-1.5 text-xs px-3 py-2">
+              <Plus size={13} /> Create Look
+            </button>
+          </div>
         </div>
+
+        {allTags.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+            {allTags.map(tag => (
+              <button key={tag} onClick={() => setActiveFilter(tag)}
+                className={cn(
+                  "flex-shrink-0 px-3 py-1 rounded-full text-[11px] font-medium transition-all",
+                  activeFilter === tag
+                    ? "bg-[#8B5CF6] text-white"
+                    : "border border-border text-text-muted hover:border-[rgba(139,92,246,0.3)] hover:text-text-secondary"
+                )}>
+                {tag}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="p-6">
-        <motion.div
-          layout
-          className={cn(
-            viewMode === "grid"
-              ? "grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-5"
-              : "space-y-4"
-          )}
-        >
-          <AnimatePresence mode="popLayout">
-            {filtered.map((look) =>
-              viewMode === "grid" ? (
-                <motion.div
-                  key={look.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
+      <div className="p-5">
+        {loading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="aspect-[3/4] rounded-xl bg-card animate-pulse" />
+            ))}
+          </div>
+        ) : filtered.length === 0 ? (
+          <EmptyState onCreate={() => setShowCreate(true)} />
+        ) : viewMode === "grid" ? (
+          <motion.div variants={stagger} initial="hidden" animate="show"
+            className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            <AnimatePresence mode="popLayout">
+              {filtered.map(look => (
+                <motion.div key={look.id} variants={fadeUp} layout
                   exit={{ opacity: 0, scale: 0.9 }}
-                  whileHover={{ y: -5 }}
-                  className="group relative rounded-2xl overflow-hidden border border-border hover:border-border-strong transition-all cursor-pointer"
+                  className="group relative rounded-xl overflow-hidden border border-border hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer"
                 >
                   <div className="relative aspect-[3/4] bg-card">
-                    <Image src={look.image} alt={look.title} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="(max-width: 768px) 50vw, 25vw" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-void/90 via-void/20 to-transparent" />
+                    {look.image_url ? (
+                      <Image src={look.image_url} alt={look.title} fill
+                        className="object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        sizes="(max-width: 768px) 50vw, 25vw" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center"
+                        style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.08) 0%, rgba(201,169,110,0.04) 100%)" }}>
+                        <Sparkles size={28} className="text-[#8B5CF6]/30" />
+                      </div>
+                    )}
+                    <div className="absolute inset-0 look-gradient" />
 
-                    {/* Hover Actions */}
-                    <div className="absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {[{ icon: Download, action: () => toast.success("Downloading...") },
-                        { icon: Share2, action: () => toast.success("Share link copied!") },
-                        { icon: Trash2, action: () => deleteLook(look.id) }].map(({ icon: Icon, action }, i) => (
-                        <motion.button key={i} whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.9 }} onClick={action}
-                          className="w-8 h-8 rounded-full bg-void/70 backdrop-blur-sm flex items-center justify-center border border-border-strong hover:border-gold/30 transition-all">
-                          <Icon size={12} className="text-text-secondary" />
-                        </motion.button>
+                    {/* Actions */}
+                    <div className="absolute top-2.5 right-2.5 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {[
+                        { icon: Download, action: () => toast.success("Saving...") },
+                        { icon: Share2, action: () => { navigator.clipboard.writeText(window.location.origin + `/looks/${look.id}`); toast.success("Link copied!"); } },
+                        { icon: Trash2, action: () => deleteLook(look.id) },
+                      ].map(({ icon: Icon, action }, i) => (
+                        <button key={i} onClick={action}
+                          className="w-7 h-7 rounded-full bg-void/70 backdrop-blur-sm border border-white/10 flex items-center justify-center hover:border-white/20 transition-all">
+                          <Icon size={11} className="text-text-secondary" />
+                        </button>
                       ))}
                     </div>
 
-                    <div className="absolute bottom-0 left-0 right-0 p-4">
-                      <p className="font-semibold text-text-primary text-sm">{look.title}</p>
-                      <div className="flex items-center justify-between mt-1">
-                        <div className="flex gap-1">
-                          {look.tags.map((tag) => (
-                            <span key={tag} className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/10 text-text-secondary">{tag}</span>
-                          ))}
-                        </div>
-                        <div className="flex items-center gap-1 text-text-muted">
-                          <Heart size={10} className="fill-red-400 text-red-400" />
-                          <span className="text-[10px]">{look.likes}</span>
-                        </div>
+                    <div className="absolute bottom-0 left-0 right-0 p-3.5">
+                      <p className="font-semibold text-text-primary text-[13px] mb-1.5">{look.title}</p>
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => togglePublic(look)}
+                          className="flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full bg-void/60 border border-white/10">
+                          {look.is_public
+                            ? <><Globe size={8} className="text-emerald-400" /><span className="text-emerald-400">Public</span></>
+                            : <><Lock size={8} className="text-text-muted" /><span className="text-text-muted">Private</span></>
+                          }
+                        </button>
+                        {look.tags.slice(0, 1).map(t => (
+                          <span key={t} className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/8 text-text-secondary">{t}</span>
+                        ))}
                       </div>
                     </div>
                   </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key={look.id}
-                  layout
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 10 }}
-                  className="flex items-center gap-4 p-4 card-hover rounded-2xl"
-                >
-                  <div className="relative w-20 h-24 rounded-xl overflow-hidden flex-shrink-0">
-                    <Image src={look.image} alt={look.title} fill className="object-cover" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-text-primary">{look.title}</p>
-                    <p className="text-xs text-text-muted mb-2">{look.date}</p>
-                    <p className="text-xs text-text-secondary truncate">{look.items.join(" · ")}</p>
-                    <div className="flex gap-1 mt-2">
-                      {look.tags.map((tag) => (
-                        <span key={tag} className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-text-muted">{tag}</span>
-                      ))}
+
+                  <div className="p-3 flex items-center justify-between border-t border-border">
+                    <div className="flex items-center gap-1 text-text-muted text-[11px]">
+                      <Heart size={10} /> {(look.likes ?? 0).toLocaleString()}
                     </div>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <button onClick={() => toast.success("Downloading...")} className="p-2 rounded-xl border border-border text-text-muted hover:border-border-strong transition-all">
-                      <Download size={13} />
-                    </button>
-                    <button onClick={() => toast.success("Share link copied!")} className="p-2 rounded-xl border border-border text-text-muted hover:border-border-strong transition-all">
-                      <Share2 size={13} />
-                    </button>
-                    <button onClick={() => deleteLook(look.id)} className="p-2 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all">
-                      <Trash2 size={13} />
-                    </button>
+                    <Link href={`/try-on?look=${look.id}`}>
+                      <button className="flex items-center gap-1 text-[11px] font-semibold text-[#C9A96E] hover:text-[#E2C99E] transition-colors">
+                        <Copy size={10} /> Try On
+                      </button>
+                    </Link>
                   </div>
                 </motion.div>
-              )
-            )}
-          </AnimatePresence>
-        </motion.div>
+              ))}
+            </AnimatePresence>
+          </motion.div>
+        ) : (
+          <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-3">
+            {filtered.map(look => (
+              <motion.div key={look.id} variants={fadeUp}
+                className="flex items-center gap-4 p-4 card-hover rounded-xl">
+                <div className="relative w-16 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-card">
+                  {look.image_url
+                    ? <Image src={look.image_url} alt={look.title} fill className="object-cover" />
+                    : <div className="w-full h-full flex items-center justify-center"><Sparkles size={16} className="text-[#8B5CF6]/30" /></div>
+                  }
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-text-primary text-sm">{look.title}</p>
+                  <p className="text-[10px] text-text-muted mb-1.5">{new Date(look.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
+                  <div className="flex gap-1">
+                    {look.tags.slice(0, 3).map(t => (
+                      <span key={t} className="text-[9px] px-1.5 py-0.5 rounded-full bg-white/5 text-text-muted">{t}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <button onClick={() => togglePublic(look)} className="p-1.5 rounded-lg border border-border text-text-muted hover:border-[rgba(139,92,246,0.3)] transition-all">
+                    {look.is_public ? <Globe size={12} className="text-emerald-400" /> : <Lock size={12} />}
+                  </button>
+                  <button onClick={() => deleteLook(look.id)} className="p-1.5 rounded-lg border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all">
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
       </div>
+
+      <CreateLookModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        wardrobeItems={wardrobeItems}
+        userId={userId}
+        onCreated={loadData}
+      />
+    </div>
+  );
+}
+
+function EmptyState({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="py-24 text-center">
+      <div className="w-16 h-16 rounded-2xl border border-border flex items-center justify-center mx-auto mb-5"
+        style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.08) 0%, rgba(201,169,110,0.04) 100%)" }}>
+        <Sparkles size={20} className="text-[#8B5CF6]" />
+      </div>
+      <p className="font-editorial text-2xl font-medium text-text-primary mb-2"
+        style={{ fontFamily: "Cormorant Garamond, Georgia, serif" }}>
+        No looks yet.
+      </p>
+      <p className="text-text-secondary text-sm mb-7 max-w-xs mx-auto leading-relaxed">
+        Capture your style. Tag your wardrobe items and share with the community.
+      </p>
+      <button onClick={onCreate} className="btn-gold gap-2">
+        <Plus size={14} /> Create Your First Look
+      </button>
     </div>
   );
 }

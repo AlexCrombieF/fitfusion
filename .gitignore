@@ -51,3 +51,6 @@ backend/models/sam_vit_h.pth
 *.DS_Store
 coverage/
 htmlcov/
+
+# Local Netlify folder
+.netlify

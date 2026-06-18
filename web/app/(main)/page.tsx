@@ -1,326 +1,337 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Sparkles, TrendingUp, Camera, ArrowRight, Play, Heart, Share2, Bookmark } from "lucide-react";
+import { Camera, ArrowRight, Heart, Copy, Sparkles, User } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
+import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
+import toast from "react-hot-toast";
 
-const TRENDING_LOOKS = [
-  {
-    id: "1", title: "Summer Linen Set", user: "Sofia K.", likes: 2840,
-    image: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=400&q=80",
-    tags: ["Minimalist", "Summer"],
-  },
-  {
-    id: "2", title: "Urban Layer Stack", user: "Marcus T.", likes: 1920,
-    image: "https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=400&q=80",
-    tags: ["Streetwear", "Layering"],
-  },
-  {
-    id: "3", title: "Monochrome Noir", user: "Zara M.", likes: 3410,
-    image: "https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=400&q=80",
-    tags: ["Luxury", "Editorial"],
-  },
-  {
-    id: "4", title: "Coastal Casual", user: "Leo P.", likes: 1580,
-    image: "https://images.unsplash.com/photo-1550614000-4895a10e1bfd?w=400&q=80",
-    tags: ["Casual", "Vacation"],
-  },
-];
-
-const FEATURED_CATEGORIES = [
-  { label: "Tops", emoji: "👕", count: 48 },
-  { label: "Bottoms", emoji: "👖", count: 32 },
-  { label: "Outerwear", emoji: "🧥", count: 25 },
-  { label: "Footwear", emoji: "👟", count: 41 },
-  { label: "Accessories", emoji: "💍", count: 67 },
-];
+type Look = {
+  id: string;
+  title: string;
+  image_url: string | null;
+  tags: string[];
+  likes: number;
+  user_name: string | null;
+  user_avatar: string | null;
+  created_at: string;
+};
 
 const stagger = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.07 } },
+  show: { transition: { staggerChildren: 0.08 } },
 };
 const fadeUp = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] } },
+  hidden: { opacity: 0, y: 24 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: [0.16, 1, 0.3, 1] } },
 };
 
 export default function HomePage() {
+  const [looks, setLooks] = useState<Look[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const supabase = createClient();
+    const init = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      const uid = user?.id ?? null;
+      setUserId(uid);
+
+      const looksPromise = supabase
+        .from("saved_looks")
+        .select("id, title, image_url, tags, likes, user_name, user_avatar, created_at")
+        .eq("is_public", true)
+        .order("created_at", { ascending: false })
+        .limit(12);
+
+      const likesPromise = uid
+        ? supabase.from("look_likes").select("look_id").eq("user_id", uid)
+        : Promise.resolve({ data: [] });
+
+      const [looksRes, likesRes] = await Promise.all([looksPromise, likesPromise]);
+      setLooks((looksRes.data as Look[]) ?? []);
+      setLikedIds(new Set(((likesRes.data ?? []) as { look_id: string }[]).map(l => l.look_id)));
+      setLoading(false);
+    };
+    init();
+  }, []);
+
+  const handleLikeToggle = async (lookId: string, currentlyLiked: boolean) => {
+    if (!userId) {
+      toast("Sign in to like looks", { icon: "✦" });
+      return;
+    }
+    // Optimistic update
+    setLikedIds(prev => {
+      const next = new Set(prev);
+      currentlyLiked ? next.delete(lookId) : next.add(lookId);
+      return next;
+    });
+    setLooks(prev => prev.map(l =>
+      l.id === lookId ? { ...l, likes: l.likes + (currentlyLiked ? -1 : 1) } : l
+    ));
+    const supabase = createClient();
+    try {
+      await (supabase.rpc as any)("toggle_look_like", { p_look_id: lookId });
+    } catch {
+      // Revert on error
+      setLikedIds(prev => {
+        const next = new Set(prev);
+        currentlyLiked ? next.add(lookId) : next.delete(lookId);
+        return next;
+      });
+      setLooks(prev => prev.map(l =>
+        l.id === lookId ? { ...l, likes: l.likes + (currentlyLiked ? 1 : -1) } : l
+      ));
+    }
+  };
+
   return (
     <div className="min-h-screen bg-void">
-      {/* Hero Section */}
-      <section className="relative px-6 pt-12 pb-8 overflow-hidden">
-        <div className="absolute top-0 right-0 w-[600px] h-[400px] bg-gold/5 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-[400px] h-[300px] bg-violet/5 rounded-full blur-[100px] pointer-events-none" />
 
-        <motion.div
-          variants={stagger}
-          initial="hidden"
-          animate="show"
-          className="max-w-4xl"
-        >
-          <motion.div variants={fadeUp} className="flex items-center gap-2 mb-4">
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold/10 border border-gold/20">
-              <Sparkles size={12} className="text-gold" />
-              <span className="text-xs font-medium text-gold">AI-Powered Try-On</span>
-            </div>
+      {/* ── Hero ─────────────────────────────────── */}
+      <section className="relative px-6 pt-14 pb-10 overflow-hidden landscape-hero">
+        <div className="absolute -top-20 right-0 w-96 h-96 rounded-full blur-[120px] pointer-events-none"
+          style={{ background: "radial-gradient(circle, rgba(139,92,246,0.07) 0%, transparent 70%)" }} />
+
+        <motion.div variants={stagger} initial="hidden" animate="show" className="max-w-xl">
+          <motion.div variants={fadeUp} className="mb-5">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[#8B5CF6]/20 bg-[#8B5CF6]/8 text-[11px] font-medium text-[#A78BFA] tracking-widest uppercase">
+              <Sparkles size={9} />
+              AI Try-On
+            </span>
           </motion.div>
 
           <motion.h1
             variants={fadeUp}
-            className="font-display text-5xl md:text-6xl lg:text-7xl font-bold text-text-primary leading-[1.05] tracking-tight mb-5"
+            className="font-editorial text-[2.8rem] sm:text-6xl md:text-7xl font-medium text-text-primary leading-[1.04] mb-5"
+            style={{ fontFamily: "Cormorant Garamond, Georgia, serif", letterSpacing: "-0.02em" }}
           >
-            Your style,
-            <br />
-            <span className="bg-gradient-gold bg-clip-text text-transparent">
-              reimagined
-            </span>
-            <br />
-            by AI.
+            Your wardrobe,{" "}
+            <em className="not-italic" style={{ color: "#A78BFA" }}>elevated.</em>
           </motion.h1>
 
-          <motion.p variants={fadeUp} className="text-text-secondary text-lg max-w-xl mb-8 leading-relaxed">
-            Try on any clothing item in seconds. Photorealistic renders, instant outfit matching,
-            and your personal AI stylist — all in one place.
+          <motion.p variants={fadeUp} className="text-text-secondary text-[15px] max-w-sm mb-8 leading-relaxed">
+            Virtually try on any outfit. Build your digital wardrobe.
+            See yourself in any look — before you buy or wear it.
           </motion.p>
 
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-4">
+          <motion.div variants={fadeUp} className="flex flex-wrap gap-3">
             <Link href="/try-on">
-              <motion.button
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                className="btn-gold flex items-center gap-2 text-sm px-7"
-              >
-                <Camera size={16} />
+              <button className="btn-gold gap-2">
+                <Camera size={14} />
                 Start Try-On
-              </motion.button>
+              </button>
             </Link>
-            <Link href="/wardrobe">
-              <motion.button
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                className="btn-ghost flex items-center gap-2 text-sm"
-              >
-                Build Wardrobe
-                <ArrowRight size={15} />
-              </motion.button>
+            <Link href="/saved-looks">
+              <button className="btn-ghost gap-2">
+                Explore Looks
+                <ArrowRight size={13} />
+              </button>
             </Link>
           </motion.div>
         </motion.div>
       </section>
 
-      {/* Quick Stats */}
-      <section className="px-6 py-4">
-        <div className="flex items-center gap-8 overflow-x-auto no-scrollbar">
-          {[
-            { label: "Items in Wardrobe", value: "124" },
-            { label: "Outfits Created", value: "37" },
-            { label: "Try-Ons Today", value: "8" },
-            { label: "AI Suggestions", value: "∞" },
-          ].map((stat) => (
-            <div key={stat.label} className="flex-shrink-0">
-              <p className="font-display text-2xl font-bold text-gold">{stat.value}</p>
-              <p className="text-xs text-text-muted mt-0.5">{stat.label}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Categories Quick Filter */}
-      <section className="px-6 py-6">
-        <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1">
-          <div className="flex-shrink-0 px-4 py-2 rounded-full bg-gold text-void text-sm font-semibold">
-            All
+      {/* ── Community Feed ───────────────────────── */}
+      <section className="px-5 pt-2 pb-10">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <p className="text-[10px] font-medium text-text-muted uppercase tracking-widest mb-1">Community</p>
+            <h2 className="font-display text-xl font-bold text-text-primary tracking-tight">Latest Looks</h2>
           </div>
-          {FEATURED_CATEGORIES.map((cat) => (
-            <motion.div
-              key={cat.label}
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
-              className="flex-shrink-0 flex items-center gap-2 px-4 py-2 rounded-full border border-border hover:border-border-strong hover:bg-white/5 cursor-pointer transition-all text-sm text-text-secondary font-medium"
-            >
-              <span>{cat.emoji}</span>
-              {cat.label}
-              <span className="text-text-muted text-xs">({cat.count})</span>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* Trending Looks */}
-      <section className="px-6 py-4">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <TrendingUp size={16} className="text-gold" />
-            <h2 className="font-display text-xl font-bold text-text-primary">Trending Looks</h2>
-          </div>
-          <Link href="/saved-looks" className="text-xs text-text-muted hover:text-gold transition-colors flex items-center gap-1">
-            See all <ArrowRight size={12} />
+          <Link href="/saved-looks" className="text-xs text-text-muted hover:text-[#A78BFA] transition-colors flex items-center gap-1">
+            See all <ArrowRight size={11} />
           </Link>
         </div>
 
-        <motion.div
-          variants={stagger}
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true }}
-          className="grid grid-cols-2 lg:grid-cols-4 gap-4"
-        >
-          {TRENDING_LOOKS.map((look) => (
-            <motion.div key={look.id} variants={fadeUp}>
-              <LookCard look={look} />
-            </motion.div>
-          ))}
-        </motion.div>
+        {loading ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="aspect-[3/4] rounded-xl bg-card animate-pulse" />
+            ))}
+          </div>
+        ) : looks.length === 0 ? (
+          <EmptyFeed />
+        ) : (
+          <motion.div
+            variants={stagger}
+            initial="hidden"
+            whileInView="show"
+            viewport={{ once: true }}
+            className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4"
+          >
+            {looks.map((look) => (
+              <motion.div key={look.id} variants={fadeUp}>
+                <CommunityCard
+                  look={look}
+                  isLiked={likedIds.has(look.id)}
+                  onLike={() => handleLikeToggle(look.id, likedIds.has(look.id))}
+                />
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
       </section>
 
-      {/* AR Try-On CTA Banner */}
-      <section className="px-6 py-6">
+      {/* ── AR Banner ───────────────────────────── */}
+      <section className="px-5 pb-14">
         <motion.div
-          initial={{ opacity: 0, scale: 0.97 }}
-          whileInView={{ opacity: 1, scale: 1 }}
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
-          className="relative rounded-3xl overflow-hidden p-8"
-          style={{ background: "linear-gradient(135deg, rgba(212,175,55,0.12) 0%, rgba(139,92,246,0.08) 100%)", border: "1px solid rgba(212,175,55,0.2)" }}
+          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          className="relative rounded-2xl overflow-hidden p-8 md:p-10"
+          style={{
+            background: "linear-gradient(135deg, rgba(139,92,246,0.10) 0%, rgba(201,169,110,0.06) 100%)",
+            border: "1px solid rgba(139,92,246,0.14)",
+          }}
         >
-          <div className="absolute top-0 right-0 w-64 h-64 bg-gold/10 rounded-full blur-[60px]" />
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative">
+          <div className="absolute inset-0 pointer-events-none"
+            style={{ background: "radial-gradient(ellipse at top right, rgba(201,169,110,0.07) 0%, transparent 60%)" }} />
+
+          <div className="relative flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                <span className="text-xs font-medium text-text-secondary uppercase tracking-wider">Live AR</span>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400">Live on iOS & Android</span>
               </div>
-              <h3 className="font-display text-2xl md:text-3xl font-bold text-text-primary mb-2">
+              <h3 className="font-editorial text-3xl md:text-4xl font-medium text-text-primary mb-3"
+                style={{ fontFamily: "Cormorant Garamond, Georgia, serif" }}>
                 Real-time AR Try-On
               </h3>
-              <p className="text-text-secondary text-sm max-w-md">
-                See clothes on your body live through your camera — no upload required.
-                Powered by MediaPipe + AI pose estimation.
+              <p className="text-text-secondary text-sm max-w-sm leading-relaxed">
+                See any outfit on your body through your camera, live.
+                No filter. No guessing. Just you and the look.
               </p>
             </div>
-            <Link href="/try-on?mode=ar">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="flex-shrink-0 flex items-center gap-3 px-6 py-3 rounded-2xl bg-void/80 border border-border-strong text-text-primary font-medium text-sm backdrop-blur-sm hover:border-gold/30 transition-all"
-              >
-                <div className="w-9 h-9 rounded-full bg-gold/20 flex items-center justify-center">
-                  <Play size={14} className="text-gold fill-gold ml-0.5" />
-                </div>
-                Launch AR Mode
-              </motion.button>
+            <Link href="/try-on?mode=ar" className="flex-shrink-0">
+              <button className="btn-champagne gap-2.5 px-6 py-3">
+                <Camera size={15} />
+                Open Camera
+              </button>
             </Link>
           </div>
-        </motion.div>
-      </section>
-
-      {/* AI Recommendations Preview */}
-      <section className="px-6 py-4 pb-12">
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <Sparkles size={16} className="text-gold" />
-            <h2 className="font-display text-xl font-bold text-text-primary">AI Picks for You</h2>
-          </div>
-          <Link href="/recommendations" className="text-xs text-text-muted hover:text-gold transition-colors flex items-center gap-1">
-            View all <ArrowRight size={12} />
-          </Link>
-        </div>
-
-        <motion.div
-          variants={stagger}
-          initial="hidden"
-          whileInView="show"
-          viewport={{ once: true }}
-          className="flex gap-4 overflow-x-auto no-scrollbar pb-2"
-        >
-          {[
-            { title: "Coastal Sunday", match: 98, tags: ["Linen", "Relaxed"] },
-            { title: "Night Out Edit", match: 94, tags: ["Bold", "Monochrome"] },
-            { title: "Office Ready", match: 91, tags: ["Smart", "Clean"] },
-            { title: "Weekend Layers", match: 89, tags: ["Casual", "Cosy"] },
-          ].map((rec, i) => (
-            <motion.div
-              key={i}
-              variants={fadeUp}
-              whileHover={{ y: -4 }}
-              className="flex-shrink-0 w-52 card-hover rounded-2xl p-4 cursor-pointer"
-            >
-              <div className="w-full h-36 rounded-xl bg-gradient-card border border-border mb-3 flex items-center justify-center">
-                <Sparkles size={24} className="text-gold/40" />
-              </div>
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-sm font-semibold text-text-primary">{rec.title}</p>
-                <span className="text-xs text-gold font-bold">{rec.match}%</span>
-              </div>
-              <div className="flex gap-1.5">
-                {rec.tags.map((tag) => (
-                  <span key={tag} className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-text-muted">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </motion.div>
-          ))}
         </motion.div>
       </section>
     </div>
   );
 }
 
-function LookCard({ look }: { look: typeof TRENDING_LOOKS[0] }) {
+function EmptyFeed() {
   return (
+    <div className="py-20 text-center">
+      <div className="w-16 h-16 rounded-2xl border border-border flex items-center justify-center mx-auto mb-5"
+        style={{ background: "rgba(139,92,246,0.06)" }}>
+        <Sparkles size={20} className="text-[#8B5CF6]" />
+      </div>
+      <p className="font-editorial text-2xl font-medium text-text-primary mb-2"
+        style={{ fontFamily: "Cormorant Garamond, Georgia, serif" }}>
+        No looks shared yet.
+      </p>
+      <p className="text-text-secondary text-sm mb-7 max-w-xs mx-auto">
+        Be the first in the community to share your style.
+      </p>
+      <Link href="/saved-looks">
+        <button className="btn-gold gap-2">
+          Share Your First Look
+          <ArrowRight size={13} />
+        </button>
+      </Link>
+    </div>
+  );
+}
+
+function CommunityCard({ look, isLiked, onLike }: {
+  look: Look;
+  isLiked: boolean;
+  onLike: () => void;
+}) {
+  return (
+    <Link href={`/looks/${look.id}`}>
     <motion.div
-      whileHover={{ y: -4 }}
-      className="group relative rounded-2xl overflow-hidden cursor-pointer border border-border hover:border-border-strong transition-all"
+      whileHover={{ y: -3 }}
+      transition={{ duration: 0.2 }}
+      className="group relative rounded-xl overflow-hidden border border-border hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer"
     >
       <div className="relative aspect-[3/4] bg-card">
-        <Image
-          src={look.image}
-          alt={look.title}
-          fill
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-          sizes="(max-width: 768px) 50vw, 25vw"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-void/90 via-void/20 to-transparent" />
+        {look.image_url ? (
+          <Image
+            src={look.image_url}
+            alt={look.title}
+            fill
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            sizes="(max-width: 768px) 50vw, 25vw"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center"
+            style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.08) 0%, rgba(201,169,110,0.04) 100%)" }}>
+            <Sparkles size={28} className="text-[#8B5CF6]/30" />
+          </div>
+        )}
 
-        {/* Action Buttons */}
-        <div className="absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-          {[Heart, Bookmark, Share2].map((Icon, i) => (
-            <motion.button
-              key={i}
-              whileHover={{ scale: 1.15 }}
-              whileTap={{ scale: 0.9 }}
-              className="w-8 h-8 rounded-full bg-void/70 backdrop-blur-sm flex items-center justify-center border border-border-strong hover:border-gold/30 transition-all"
-            >
-              <Icon size={13} className="text-text-secondary hover:text-gold transition-colors" />
-            </motion.button>
-          ))}
+        <div className="absolute inset-0 look-gradient" />
+
+        {/* Like button */}
+        <div className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity">
+          <motion.button
+            whileTap={{ scale: 0.85 }}
+            onClick={(e) => { e.stopPropagation(); onLike(); }}
+            className="w-8 h-8 rounded-full backdrop-blur-sm border border-white/10 bg-void/60 flex items-center justify-center"
+          >
+            <Heart size={12} className={cn(isLiked ? "fill-red-400 text-red-400" : "text-text-secondary")} />
+          </motion.button>
         </div>
 
         {/* Info */}
-        <div className="absolute bottom-0 left-0 right-0 p-4">
-          <p className="text-text-primary font-semibold text-sm mb-0.5">{look.title}</p>
-          <p className="text-text-muted text-xs mb-2">by {look.user}</p>
-          <div className="flex flex-wrap gap-1">
-            {look.tags.map((tag) => (
-              <span key={tag} className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-text-secondary">
-                {tag}
-              </span>
-            ))}
+        <div className="absolute bottom-0 left-0 right-0 p-3.5">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-5 h-5 rounded-full border border-white/10 bg-[#8B5CF6]/20 flex items-center justify-center flex-shrink-0 overflow-hidden">
+              {look.user_avatar ? (
+                <Image src={look.user_avatar} alt="" width={20} height={20} className="object-cover" />
+              ) : (
+                <User size={10} className="text-[#A78BFA]" />
+              )}
+            </div>
+            <span className="text-[10px] text-text-secondary truncate">{look.user_name ?? "FitFusion User"}</span>
           </div>
+
+          <p className="text-text-primary font-semibold text-[13px] leading-tight mb-2">{look.title}</p>
+
+          {look.tags.length > 0 && (
+            <div className="flex gap-1 flex-wrap">
+              {look.tags.slice(0, 2).map((tag) => (
+                <span key={tag} className="text-[9px] px-2 py-0.5 rounded-full bg-white/8 text-text-secondary">{tag}</span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      <div className="p-3 flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-text-muted text-xs">
-          <Heart size={11} />
-          {look.likes.toLocaleString()}
-        </div>
-        <Link href="/try-on">
-          <span className="text-[10px] font-semibold text-gold hover:text-gold-light transition-colors">
-            Try On →
+
+      {/* Bottom bar */}
+      <div className="p-3 flex items-center justify-between border-t border-border">
+        <button
+          onClick={onLike}
+          className="flex items-center gap-1.5 text-[11px] transition-colors"
+        >
+          <Heart size={11} className={cn(isLiked ? "fill-red-400 text-red-400" : "text-text-muted")} />
+          <span className={cn(isLiked ? "text-red-400" : "text-text-muted")}>
+            {(look.likes ?? 0).toLocaleString()}
           </span>
+        </button>
+        <Link href={`/try-on?look=${look.id}`} onClick={(e) => e.stopPropagation()}>
+          <button className="flex items-center gap-1 text-[11px] font-semibold text-[#C9A96E] hover:text-[#E2C99E] transition-colors">
+            <Copy size={10} />
+            Copy Look
+          </button>
         </Link>
       </div>
     </motion.div>
+    </Link>
   );
 }
