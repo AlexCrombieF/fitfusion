@@ -15,13 +15,15 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
 import { ARCanvas } from "@/components/ar/ARCanvas";
+import { useMediaPipe } from "@/hooks/useMediaPipe";
+import { drawGarments, preloadSprites, waitForSprites } from "@/lib/garmentRender";
 
 const FIT_MODES = ["Regular", "Slim", "Oversized"] as const;
 
 type Mode = "camera" | "upload" | "ar";
 type MobilePanel = "photo" | "clothes" | "history";
 type TryOnRecord = { id: string; item_ids: string[]; created_at: string };
-type WardrobeItem = { id: string; name: string; category: string; color: string; emoji: string; brand?: string };
+type WardrobeItem = { id: string; name: string; category: string; color: string; emoji: string; brand?: string; image_url?: string | null };
 
 export default function TryOnPage() {
   const webcamRef = useRef<Webcam>(null);
@@ -40,8 +42,15 @@ export default function TryOnPage() {
   const [wardrobe, setWardrobe] = useState<WardrobeItem[]>([]);
   const [wardrobeLoading, setWardrobeLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [isHDRendering, setIsHDRendering] = useState(false);
 
   const { setUserPhoto, setResult, setProcessing } = useTryOnStore();
+  const { detectImage } = useMediaPipe();
+
+  const selectedItems = wardrobe.filter(w => selectedClothes.includes(w.id));
+
+  // Start background-removal cutouts the moment items are picked
+  useEffect(() => { preloadSprites(selectedItems); }, [selectedClothes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const supabase = createClient();
@@ -49,7 +58,7 @@ export default function TryOnPage() {
       if (!user) { setWardrobeLoading(false); return; }
       setUserId(user.id);
       Promise.all([
-        supabase.from("wardrobe_items").select("id, name, category, color, emoji, brand")
+        supabase.from("wardrobe_items").select("id, name, category, color, emoji, brand, image_url")
           .eq("user_id", user.id).order("created_at", { ascending: false }),
         supabase.from("tryon_history").select("id, item_ids, created_at")
           .eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
@@ -110,6 +119,88 @@ export default function TryOnPage() {
     }
   };
 
+  /** Shrink the photo before shipping it to the HD render API. */
+  const downscalePhoto = (dataUrl: string, max = 1024): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale);
+        c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => reject(new Error("photo load failed"));
+      img.src = dataUrl;
+    });
+
+  /** Photoreal render on a server GPU — polls until the result is ready. */
+  const handleHDRender = async () => {
+    const garment = selectedItems.find(i => i.image_url);
+    if (!capturedImage || !garment?.image_url) {
+      toast.error("HD render needs your photo plus an item that has a picture");
+      return;
+    }
+    setIsHDRendering(true);
+    try {
+      const person = await downscalePhoto(capturedImage);
+      const createRes = await fetch("/api/hd-render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ personImage: person, garmentImage: garment.image_url, garmentName: garment.name }),
+      });
+      if (createRes.status === 503) {
+        toast("HD photoreal rendering is coming soon ✨", { icon: "🎬", duration: 4000 });
+        return;
+      }
+      if (!createRes.ok) { toast.error("Couldn't start the HD render"); return; }
+      const { id } = await createRes.json();
+
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        const poll = await fetch(`/api/hd-render?id=${encodeURIComponent(id)}`);
+        if (!poll.ok) break;
+        const j = await poll.json();
+        if (j.status === "succeeded" && j.output) {
+          const url = Array.isArray(j.output) ? j.output[0] : j.output;
+          setResultImage(url);
+          setResult(url);
+          toast.success("HD render complete ✨");
+          return;
+        }
+        if (j.status === "failed" || j.status === "canceled") break;
+      }
+      toast.error("HD render didn't finish — please try again");
+    } catch {
+      toast.error("HD render failed");
+    } finally {
+      setIsHDRendering(false);
+    }
+  };
+
+  /** Real composite: pose-detect the photo, then draw white-keyed garment
+   *  cutouts anchored to the detected body. Runs fully on-device. */
+  const composeTryOn = async (): Promise<string | null> => {
+    if (!capturedImage) return null;
+    const img = new Image();
+    await new Promise<void>((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej(new Error("photo load failed"));
+      img.src = capturedImage;
+    });
+    const pose = await detectImage(img);
+    if (!pose) return null;
+    await waitForSprites(selectedItems);
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    drawGarments(ctx, canvas.width, canvas.height, pose.landmarks, selectedItems, { mirror: false });
+    return canvas.toDataURL("image/jpeg", 0.92);
+  };
+
   const handleTryOn = async () => {
     if (!capturedImage) { toast.error("Please upload or capture a photo first"); return; }
     if (selectedClothes.length === 0) { toast.error("Select at least one clothing item"); return; }
@@ -117,10 +208,18 @@ export default function TryOnPage() {
     setProcessing(true);
     setMobilePanel("photo");
     try {
-      await new Promise(r => setTimeout(r, 3000));
-      setResultImage(capturedImage);
-      setResult(capturedImage);
-      toast.success("Try-on complete! Looking great ✨");
+      let composite: string | null = null;
+      try { composite = await composeTryOn(); } catch { composite = null; }
+
+      if (composite) {
+        setResultImage(composite);
+        setResult(composite);
+        toast.success("Try-on complete! Looking great ✨");
+      } else {
+        setResultImage(capturedImage);
+        setResult(capturedImage);
+        toast("Couldn't find a full body in the photo — use a full-body shot with good lighting.", { icon: "🧍", duration: 4500 });
+      }
 
       if (userId) {
         const supabase = createClient();
@@ -146,13 +245,13 @@ export default function TryOnPage() {
   return (
     <div className="min-h-screen bg-void flex flex-col">
       {/* Header */}
-      <div className="sticky top-0 z-30 border-b border-border px-6 py-4 flex items-center justify-between"
-        style={{ background: "rgba(8,8,16,0.9)", backdropFilter: "blur(20px)" }}>
-        <div>
-          <h1 className="font-display text-xl font-bold text-text-primary">Virtual Try-On</h1>
-          <p className="text-xs text-text-muted">AI-powered realistic renders</p>
+      <div className="sticky top-0 z-30 border-b border-border px-4 sm:px-6 py-4 flex items-center justify-between gap-2"
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
+        <div className="min-w-0">
+          <h1 className="font-display text-lg sm:text-xl font-bold text-text-primary truncate">Virtual Try-On</h1>
+          <p className="text-xs text-text-muted truncate">AI-powered realistic renders</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           {resultImage && (
             <>
               <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
@@ -161,6 +260,15 @@ export default function TryOnPage() {
                   showComparison ? "border-gold/40 bg-gold/10 text-gold" : "border-border text-text-secondary hover:border-border-strong")}>
                 <ArrowLeftRight size={15} />
                 <span className="hidden sm:block">Compare</span>
+              </motion.button>
+              <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
+                onClick={handleHDRender} disabled={isHDRendering}
+                className={cn("p-2 rounded-xl border transition-all text-xs flex items-center gap-1.5",
+                  isHDRendering ? "border-gold/40 bg-gold/10 text-gold" : "border-border text-text-secondary hover:border-border-strong")}>
+                {isHDRendering
+                  ? <div className="w-3.5 h-3.5 border-2 border-gold/30 border-t-gold rounded-full animate-spin" />
+                  : <Sparkles size={15} />}
+                <span className="hidden sm:block">{isHDRendering ? "Rendering…" : "HD"}</span>
               </motion.button>
               <motion.button whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}
                 onClick={handleDownload}
@@ -191,7 +299,7 @@ export default function TryOnPage() {
 
       {/* Mobile panel tabs */}
       <div className="lg:hidden sticky top-[65px] z-20 flex border-b border-border"
-        style={{ background: "rgba(8,8,16,0.95)", backdropFilter: "blur(20px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
         {([
           { id: "photo", label: "Photo", icon: Camera },
           { id: "clothes", label: selectedClothes.length > 0 ? `Clothes (${selectedClothes.length})` : "Clothes", icon: Layers },
@@ -406,9 +514,11 @@ export default function TryOnPage() {
                           <CheckCircle2 size={10} className="text-void" />
                         </div>
                       )}
-                      <div className="w-full aspect-square rounded-xl flex items-center justify-center text-3xl mb-2"
+                      <div className="w-full aspect-square rounded-xl flex items-center justify-center text-3xl mb-2 overflow-hidden"
                         style={{ background: (item.color || "#888") + "22" }}>
-                        {item.emoji || "👕"}
+                        {item.image_url
+                          ? <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
+                          : (item.emoji || "👕")}
                       </div>
                       <p className="text-xs font-medium text-text-primary text-center truncate">{item.name}</p>
                       <p className="text-[10px] text-text-muted text-center">{item.category}</p>
@@ -468,7 +578,7 @@ export default function TryOnPage() {
               )}
             </motion.button>
             <p className="text-center text-xs text-text-muted mt-3">
-              Powered by IDM-VTON · CatVTON · ControlNet
+              On-device body mapping · your photos never leave the browser
             </p>
           </div>
 

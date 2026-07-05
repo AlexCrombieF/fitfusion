@@ -236,7 +236,7 @@ export default function RecommendationsPage() {
     <div className="min-h-screen pb-24" style={{ background: "var(--bg-void)" }}>
       {/* Header */}
       <div className="sticky top-0 z-30 border-b border-white/[0.06] px-5 py-4"
-        style={{ background: "rgba(7,6,15,0.94)", backdropFilter: "blur(20px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
         <div className="flex items-center justify-between mb-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-widest text-white/30 mb-0.5">Discover</p>
@@ -518,7 +518,7 @@ function LookCard({ look, isLiked, onLike }: { look: Look; isLiked: boolean; onL
   return (
     <motion.div whileHover={{ y: -3 }} transition={{ duration: 0.2 }}
       className="group relative rounded-xl overflow-hidden border border-white/[0.06] hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer">
-      <div className="relative aspect-[3/4]" style={{ background: "var(--bg-card)" }}>
+      <div className="on-photo relative aspect-[3/4]" style={{ background: "var(--bg-card)" }}>
         {look.image_url ? (
           <Image src={look.image_url} alt={look.title} fill
             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"

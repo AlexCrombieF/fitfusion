@@ -60,8 +60,17 @@ export default function OutfitBuilderPage() {
     init();
   }, []);
 
+  // Insert at the layer-correct position, but preserve any manual ordering
   const addItem = (id: string) => {
-    if (!selectedIds.includes(id)) setSelectedIds(p => [...p, id]);
+    setSelectedIds(p => {
+      if (p.includes(id)) return p;
+      const rank = (itemId: string) =>
+        LAYER_ORDER.indexOf(wardrobeItems.find(w => w.id === itemId)?.category ?? "");
+      const insertAt = p.findIndex(existing => rank(existing) > rank(id));
+      const next = [...p];
+      next.splice(insertAt === -1 ? p.length : insertAt, 0, id);
+      return next;
+    });
   };
   const removeItem = (id: string) => setSelectedIds(p => p.filter(i => i !== id));
 
@@ -69,11 +78,10 @@ export default function OutfitBuilderPage() {
     filterCategory === "All" || i.category === filterCategory
   );
 
-  const outfitItems = LAYER_ORDER.flatMap(cat =>
-    selectedIds
-      .map(id => wardrobeItems.find(w => w.id === id)!)
-      .filter(i => i?.category === cat)
-  );
+  // selectedIds is the single source of layer order — drags persist
+  const outfitItems = selectedIds
+    .map(id => wardrobeItems.find(w => w.id === id))
+    .filter(Boolean) as WardrobeItem[];
 
   const getAISuggestion = () => {
     if (wardrobeItems.length === 0) {
@@ -225,7 +233,7 @@ export default function OutfitBuilderPage() {
       <div className="flex-1 flex flex-col min-h-screen lg:min-h-0">
         {/* Toolbar */}
         <div className="border-b border-border px-5 py-3.5 flex items-center justify-between flex-shrink-0"
-          style={{ background: "rgba(7,6,15,0.92)", backdropFilter: "blur(20px)" }}>
+          style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
           <input
             value={outfitName}
             onChange={e => setOutfitName(e.target.value)}
@@ -281,7 +289,11 @@ export default function OutfitBuilderPage() {
                   </button>
                 </div>
 
-                <Reorder.Group values={outfitItems} onReorder={() => {}} className="space-y-2">
+                <Reorder.Group
+                  values={outfitItems}
+                  onReorder={(items: WardrobeItem[]) => setSelectedIds(items.map(i => i.id))}
+                  className="space-y-2"
+                >
                   {outfitItems.map((item, i) => (
                     <Reorder.Item key={item.id} value={item}>
                       <motion.div

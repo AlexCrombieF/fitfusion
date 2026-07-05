@@ -321,7 +321,7 @@ export default function SettingsPage() {
       {/* Header */}
       <div
         className="sticky top-0 z-30 border-b border-white/[0.06] px-6 py-4 flex items-center justify-between"
-        style={{ background: "rgba(7,6,15,0.92)", backdropFilter: "blur(20px)" }}
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}
       >
         <div>
           <h1 className="text-xl font-bold text-white tracking-tight">Settings</h1>

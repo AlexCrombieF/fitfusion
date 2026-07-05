@@ -109,11 +109,11 @@ export default function HomePage() {
 
           <motion.h1
             variants={fadeUp}
-            className="font-editorial text-[2.8rem] sm:text-6xl md:text-7xl font-medium text-text-primary leading-[1.04] mb-5"
-            style={{ fontFamily: "Cormorant Garamond, Georgia, serif", letterSpacing: "-0.02em" }}
+            className="font-display text-[2.8rem] sm:text-6xl md:text-7xl font-medium text-text-primary leading-[1.04] mb-5"
+            style={{ letterSpacing: "-0.02em" }}
           >
             Your wardrobe,{" "}
-            <em className="not-italic" style={{ color: "#A78BFA" }}>elevated.</em>
+            <em className="not-italic text-gradient">elevated.</em>
           </motion.h1>
 
           <motion.p variants={fadeUp} className="text-text-secondary text-[15px] max-w-sm mb-8 leading-relaxed">
@@ -259,7 +259,7 @@ function CommunityCard({ look, isLiked, onLike }: {
       transition={{ duration: 0.2 }}
       className="group relative rounded-xl overflow-hidden border border-border hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer"
     >
-      <div className="relative aspect-[3/4] bg-card">
+      <div className="on-photo relative aspect-[3/4] bg-card">
         {look.image_url ? (
           <Image
             src={look.image_url}

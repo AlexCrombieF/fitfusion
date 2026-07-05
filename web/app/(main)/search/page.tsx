@@ -83,7 +83,7 @@ export default function SearchPage() {
     <div className="min-h-screen pb-24" style={{ background: "var(--bg-void)" }}>
       {/* Search header */}
       <div className="sticky top-0 z-30 border-b border-white/[0.06] px-5 py-4"
-        style={{ background: "rgba(7,6,15,0.95)", backdropFilter: "blur(20px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
         <div className="relative flex items-center gap-3">
           <div className="relative flex-1">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
@@ -165,7 +165,7 @@ export default function SearchPage() {
                   <Link href={`/looks/${look.id}`}>
                     <motion.div whileHover={{ y: -3 }} transition={{ duration: 0.2 }}
                       className="group relative rounded-xl overflow-hidden border border-white/[0.06] hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer">
-                      <div className="relative aspect-[3/4]" style={{ background: "var(--bg-card)" }}>
+                      <div className="on-photo relative aspect-[3/4]" style={{ background: "var(--bg-card)" }}>
                         {look.image_url ? (
                           <Image src={look.image_url} alt={look.title} fill
                             className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"

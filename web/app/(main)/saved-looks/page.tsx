@@ -83,7 +83,7 @@ export default function SavedLooksPage() {
     <div className="min-h-screen bg-void">
       {/* Header */}
       <div className="sticky top-0 z-30 border-b border-border px-5 py-4"
-        style={{ background: "rgba(7,6,15,0.92)", backdropFilter: "blur(24px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(24px)" }}>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="font-display text-xl font-bold text-text-primary tracking-tight">My Looks</h1>
@@ -137,7 +137,7 @@ export default function SavedLooksPage() {
                   exit={{ opacity: 0, scale: 0.9 }}
                   className="group relative rounded-xl overflow-hidden border border-border hover:border-[rgba(139,92,246,0.25)] transition-all cursor-pointer"
                 >
-                  <div className="relative aspect-[3/4] bg-card">
+                  <div className="on-photo relative aspect-[3/4] bg-card">
                     {look.image_url ? (
                       <Image src={look.image_url} alt={look.title} fill
                         className="object-cover group-hover:scale-[1.03] transition-transform duration-500"

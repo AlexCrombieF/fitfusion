@@ -159,7 +159,7 @@ export default function WardrobePage() {
     <div className="min-h-screen bg-void">
       {/* Header */}
       <div className="sticky top-0 z-30 border-b border-border px-5 py-4"
-        style={{ background: "rgba(7,6,15,0.92)", backdropFilter: "blur(24px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(24px)" }}>
         <div className="flex items-center justify-between mb-4">
           <div>
             <h1 className="font-display text-xl font-bold text-text-primary tracking-tight">Wardrobe</h1>

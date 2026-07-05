@@ -4,17 +4,10 @@ import { useRef, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Camera, Loader2, AlertCircle } from "lucide-react";
 import { useMediaPipe, type PoseResult } from "@/hooks/useMediaPipe";
-
-interface ClothingItem {
-  id: string;
-  name: string;
-  emoji: string;
-  category: string;
-  color: string;
-}
+import { drawGarments, preloadSprites, type GarmentItem } from "@/lib/garmentRender";
 
 interface ARCanvasProps {
-  selectedItems: ClothingItem[];
+  selectedItems: GarmentItem[];
 }
 
 export function ARCanvas({ selectedItems }: ARCanvasProps) {
@@ -29,7 +22,10 @@ export function ARCanvas({ selectedItems }: ARCanvasProps) {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [poseDetected, setPoseDetected] = useState(false);
 
-  const { isLoaded, startDetection, stopDetection } = useMediaPipe();
+  const { isLoaded, loadError, startDetection, stopDetection } = useMediaPipe();
+
+  // Kick off background-removal cutouts as soon as items are selected
+  useEffect(() => { preloadSprites(selectedItems); }, [selectedItems]);
 
   const startCamera = async () => {
     setCameraError(null);
@@ -92,7 +88,7 @@ export function ARCanvas({ selectedItems }: ARCanvasProps) {
         ctx.restore();
 
         if (poseRef.current?.landmarks?.length) {
-          drawClothing(ctx, canvas.width, canvas.height, poseRef.current.landmarks, itemsRef.current);
+          drawGarments(ctx, canvas.width, canvas.height, poseRef.current.landmarks, itemsRef.current, { mirror: true });
         }
       }
       animRef.current = requestAnimationFrame(draw);
@@ -163,11 +159,17 @@ export function ARCanvas({ selectedItems }: ARCanvasProps) {
             <span className="text-xs text-red-400 font-medium">LIVE</span>
           </div>
 
-          {/* MediaPipe loading */}
-          {!isLoaded && (
+          {/* MediaPipe loading / failure */}
+          {!isLoaded && !loadError && (
             <div className="absolute top-3 right-3 flex items-center gap-2 px-3 py-1.5 rounded-full bg-void/80 backdrop-blur-sm border border-violet/30">
               <Loader2 size={12} className="text-violet animate-spin" />
               <span className="text-xs text-violet">Loading pose AI…</span>
+            </div>
+          )}
+          {loadError && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 max-w-[90%] flex items-center gap-2 px-3 py-2 rounded-xl bg-void/90 backdrop-blur-sm border border-red-500/30">
+              <AlertCircle size={13} className="text-red-400 flex-shrink-0" />
+              <span className="text-xs text-red-300">{loadError}</span>
             </div>
           )}
 
@@ -205,105 +207,3 @@ export function ARCanvas({ selectedItems }: ARCanvasProps) {
   );
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function drawClothing(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  landmarks: Array<{ x: number; y: number; visibility?: number }>,
-  items: ClothingItem[]
-) {
-  // Landmarks are normalized [0,1]. x is mirrored to match the mirrored video.
-  const lm = (i: number) => ({
-    x: (1 - landmarks[i].x) * w,
-    y: landmarks[i].y * h,
-    vis: landmarks[i].visibility ?? 1,
-  });
-
-  const lShoulder = lm(11);
-  const rShoulder = lm(12);
-  const lHip = lm(23);
-  const rHip = lm(24);
-  const lKnee = lm(25);
-  const rKnee = lm(26);
-  const lAnkle = lm(27);
-  const rAnkle = lm(28);
-
-  const torsoOk = lShoulder.vis > 0.4 && rShoulder.vis > 0.4 && lHip.vis > 0.4 && rHip.vis > 0.4;
-  const hipOk = lHip.vis > 0.4 && rHip.vis > 0.4;
-
-  for (const item of items) {
-    ctx.save();
-
-    if ((item.category === "Tops" || item.category === "Outerwear") && torsoOk) {
-      const x = Math.min(lShoulder.x, rShoulder.x) - 18;
-      const y = Math.min(lShoulder.y, rShoulder.y) - 8;
-      const bw = Math.abs(lShoulder.x - rShoulder.x) + 36;
-      const bh = (lHip.y + rHip.y) / 2 - y + 18;
-
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = item.color;
-      roundRect(ctx, x, y, bw, bh, 12);
-      ctx.fill();
-
-      ctx.globalAlpha = 0.9;
-      ctx.font = `${Math.max(20, Math.min(bw * 0.13, 30))}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(item.emoji, x + bw / 2, y + bh / 2);
-
-    } else if (item.category === "Bottoms" && hipOk) {
-      const midHipX = (lHip.x + rHip.x) / 2;
-      const hipY = (lHip.y + rHip.y) / 2;
-      const kneeY = (lKnee.y + rKnee.y) / 2;
-      const bw = Math.abs(lHip.x - rHip.x) + 28;
-      const bh = Math.max(kneeY - hipY + 20, 60);
-
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = item.color;
-      roundRect(ctx, midHipX - bw / 2, hipY, bw, bh, 8);
-      ctx.fill();
-
-      ctx.globalAlpha = 0.9;
-      ctx.font = "22px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(item.emoji, midHipX, hipY + bh / 2);
-
-    } else if (item.category === "Footwear") {
-      for (const ankle of [lAnkle, rAnkle]) {
-        if (ankle.vis > 0.35) {
-          ctx.globalAlpha = 0.9;
-          ctx.font = "28px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          ctx.fillText(item.emoji, ankle.x, ankle.y);
-        }
-      }
-
-    } else if (item.category === "Accessories" && hipOk) {
-      const beltX = (lHip.x + rHip.x) / 2;
-      const beltY = (lHip.y + rHip.y) / 2 - 8;
-      ctx.globalAlpha = 0.9;
-      ctx.font = "20px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(item.emoji, beltX, beltY);
-    }
-
-    ctx.restore();
-  }
-}

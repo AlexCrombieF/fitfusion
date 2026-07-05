@@ -132,7 +132,7 @@ export default function AdminPage() {
     <div className="min-h-screen bg-void">
       {/* Header */}
       <div className="sticky top-0 z-30 border-b border-border px-5 py-4"
-        style={{ background: "rgba(9,9,20,0.95)", backdropFilter: "blur(20px)" }}>
+        style={{ background: "var(--bg-header)", backdropFilter: "blur(20px)" }}>
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-md bg-amber-400/10 border border-amber-400/20 flex items-center justify-center">
             <ShieldCheck size={15} className="text-amber-400" />
